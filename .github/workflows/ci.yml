@@ -73,3 +73,63 @@ jobs:
           path: |
             Dal/Migrations/
             schema.sql
+
+  # Builds the Docker image, starts the real stack (API + SQL Server) and calls it, as a server installation would.
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    env:
+      SA_PASSWORD: "Gwl_Smoke_Passw0rd!"
+      FRONTEND_ORIGIN: "http://localhost:4200"
+      API_PORT: "8080"
+      MIGRATE_ON_STARTUP: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: docker compose up -d --build
+
+      - name: Wait until the API reports healthy
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "The API did not become healthy in time."
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Call the API
+        run: |
+          set -e
+          base=http://localhost:8080
+          check() { code=$(curl -s -o /tmp/body -w '%{http_code}' "$@"); echo "$code  $*"; cat /tmp/body; echo; }
+          expect() { want=$1; shift; code=$(curl -s -o /tmp/body -w '%{http_code}' "$@"); echo "$code (want $want)  $*"; cat /tmp/body; echo; [ "$code" = "$want" ]; }
+
+          expect 200 $base/api/Position
+          expect 201 -X POST $base/api/Position -H 'Content-Type: application/json' -d '{"positionName":"נהג"}'
+          expect 200 $base/api/Position
+          expect 200 $base/api/Project
+          expect 200 $base/api/Project/tree
+          expect 200 $base/api/SubProject
+          expect 200 "$base/api/Eichud?page=1&pageSize=5"
+          expect 200 "$base/api/Volunteer?page=1&pageSize=5"
+          expect 200 "$base/api/Volunteering?page=1&pageSize=5"
+          expect 200 $base/api/stats/overview
+          expect 404 $base/api/Volunteer/999999
+          expect 400 "$base/api/Eichud?page=0"
+
+      - name: Cross-origin request from the frontend is allowed
+        run: |
+          curl -s -D - -o /dev/null -H 'Origin: http://localhost:4200' http://localhost:8080/api/Position | grep -i "access-control-allow-origin: http://localhost:4200"
+
+      - name: The database keeps its data after the API restarts
+        run: |
+          docker compose restart api
+          for i in $(seq 1 40); do curl -fsS http://localhost:8080/health >/dev/null && break; sleep 3; done
+          curl -fsS http://localhost:8080/api/Position | grep -q "נהג"
+
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color
