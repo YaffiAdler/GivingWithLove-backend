@@ -12,7 +12,9 @@ public partial class Project
 
     public int? ProjectManagerCode { get; set; }
 
-    public int? DomainCode { get; set; } 
+    public int? DomainCode { get; set; }
+
+    public bool IsActive { get; set; } = true;
 
     public virtual Project DomainCodeNavigation { get; set; } = null!;
 

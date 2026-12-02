@@ -9,6 +9,8 @@ public partial class Volunteer
 
     public int? PositionCode { get; set; }
 
+    public bool IsActive { get; set; } = true;
+
     public virtual Position? PositionCodeNavigation { get; set; }
 
     public virtual ICollection<Project> Projects { get; set; } = new List<Project>();

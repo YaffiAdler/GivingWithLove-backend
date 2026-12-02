@@ -25,10 +25,14 @@ public partial class DbManager : DbContext
 
     public virtual DbSet<Volunteering> Volunteerings { get; set; }
 
+    public virtual DbSet<VolunteeringTask> VolunteeringTasks { get; set; }
+
+    public virtual DbSet<EichudSyncRun> EichudSyncRuns { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-
-
     {
+        // Eichud is a local copy of an external registry. Text columns are variable-length Unicode,
+        // with room above the old fixed lengths, and have no database defaults: a missing value stays NULL.
         modelBuilder.Entity<Eichud>(entity =>
         {
             entity.HasKey(e => e.EichudCode).HasName("PK__Eichud__22A0751692FF82C5");
@@ -36,45 +40,29 @@ public partial class DbManager : DbContext
             entity.ToTable("Eichud");
 
             entity.Property(e => e.EichudCode).ValueGeneratedNever();
-            entity.Property(e => e.CellPhone)
-                .HasMaxLength(15)
-                .IsFixedLength();
-            entity.Property(e => e.City)
-                .HasMaxLength(10)
-                .HasDefaultValue("???????")
-                .IsFixedLength();
-            entity.Property(e => e.Ending)
-                .HasMaxLength(10)
-                .HasDefaultValue("???")
-                .IsFixedLength();
-            entity.Property(e => e.FamilyName)
-                .HasMaxLength(20)
-                .IsFixedLength();
-            entity.Property(e => e.FathersName)
-                .HasMaxLength(20)
-                .IsFixedLength();
-            entity.Property(e => e.FirstName)
-                .HasMaxLength(20)
-                .IsFixedLength();
-            entity.Property(e => e.House)
-                .HasMaxLength(10)
-                .IsFixedLength();
-            entity.Property(e => e.HousePhone)
-                .HasMaxLength(12)
-                .IsFixedLength();
-            entity.Property(e => e.Shtibel)
-                .HasMaxLength(20)
-                .IsFixedLength();
-            entity.Property(e => e.Shver)
-                .HasMaxLength(40)
-                .IsFixedLength();
-            entity.Property(e => e.Street)
-                .HasMaxLength(20)
-                .IsFixedLength();
-            entity.Property(e => e.Tohar)
-                .HasMaxLength(10)
-                .HasDefaultValue("???\"?")
-                .IsFixedLength();
+            entity.Property(e => e.CellPhone).HasMaxLength(30);
+            entity.Property(e => e.City).HasMaxLength(50);
+            entity.Property(e => e.Ending).HasMaxLength(30);
+            entity.Property(e => e.FamilyName).HasMaxLength(50);
+            entity.Property(e => e.FathersName).HasMaxLength(50);
+            entity.Property(e => e.FirstName).HasMaxLength(50);
+            entity.Property(e => e.House).HasMaxLength(20);
+            entity.Property(e => e.HousePhone).HasMaxLength(30);
+            entity.Property(e => e.Shtibel).HasMaxLength(50);
+            entity.Property(e => e.Shver).HasMaxLength(80);
+            entity.Property(e => e.Street).HasMaxLength(50);
+            entity.Property(e => e.Tohar).HasMaxLength(30);
+            entity.Property(e => e.SourceHash).HasMaxLength(64);
+            entity.Property(e => e.IsActiveInSource).HasDefaultValue(true);
+
+            // Default order of GET /api/Eichud and GET /api/Volunteer (sort=name).
+            entity.HasIndex(e => new { e.FamilyName, e.FirstName }).HasDatabaseName("IX_Eichud_FamilyName_FirstName");
+        });
+
+        modelBuilder.Entity<EichudSyncRun>(entity =>
+        {
+            entity.HasKey(e => e.EichudSyncRunCode);
+            entity.Property(e => e.Error).HasMaxLength(2000);
         });
 
         modelBuilder.Entity<Position>(entity =>
@@ -86,6 +74,7 @@ public partial class DbManager : DbContext
             entity.Property(e => e.PositionName)
                 .HasMaxLength(50)
                 .HasColumnName("PositionName");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
         });
 
         modelBuilder.Entity<Project>(entity =>
@@ -93,6 +82,7 @@ public partial class DbManager : DbContext
             entity.HasKey(e => e.ProjectCode).HasName("PK__Projects__2F3A4949DE7E676F");
 
             entity.Property(e => e.ProjectName).HasMaxLength(35);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
 
             entity.HasOne(d => d.DomainCodeNavigation).WithMany(p => p.InverseDomainCodeNavigation)
                 .HasForeignKey(d => d.DomainCode)
@@ -109,6 +99,7 @@ public partial class DbManager : DbContext
             entity.HasKey(e => e.SubProjectCode).HasName("PK__tmp_ms_x__49AE8E1C27D15DA7");
 
             entity.Property(e => e.SubProjectName).HasMaxLength(50);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
 
             entity.HasOne(d => d.ProjectCodeNavigation).WithMany(p => p.SubProjects)
                 .HasForeignKey(d => d.ProjectCode)
@@ -121,6 +112,7 @@ public partial class DbManager : DbContext
             entity.HasKey(e => e.VolunteerCode).HasName("PK__Voluntee__249FDF5695D33AC0");
 
             entity.Property(e => e.VolunteerCode).ValueGeneratedNever();
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
 
             entity.HasOne(d => d.PositionCodeNavigation).WithMany(p => p.Volunteers)
                 .HasForeignKey(d => d.PositionCode)
@@ -157,6 +149,17 @@ public partial class DbManager : DbContext
 
             entity.Property(e => e.MatcherCode).HasColumnName("matcherCode");
 
+            // Indexes for the paged list, its filters and the statistics (see docs/sql/indexes.sql for the reasons).
+            entity.HasIndex(e => e.DateOfVolunteering).IsDescending().HasDatabaseName("IX_Volunteerings_DateOfVolunteering");
+            entity.HasIndex(e => new { e.VolunteerCode, e.DateOfVolunteering }).IsDescending(false, true)
+                .HasDatabaseName("IX_Volunteerings_VolunteerCode_DateOfVolunteering");
+            entity.HasIndex(e => new { e.ProjectCode, e.DateOfVolunteering }).IsDescending(false, true)
+                .HasDatabaseName("IX_Volunteerings_ProjectCode_DateOfVolunteering");
+            entity.HasIndex(e => new { e.MatcherCode, e.DateOfVolunteering }).IsDescending(false, true)
+                .HasDatabaseName("IX_Volunteerings_MatcherCode");
+            entity.HasIndex(e => new { e.SubProjectCode, e.DateOfVolunteering }).IsDescending(false, true)
+                .HasDatabaseName("IX_Volunteerings_SubProjectCode");
+
             entity.HasOne(d => d.MatcherCodeNavigation).WithMany(p => p.VolunteeringMatcherCodeNavigations)
                 .HasForeignKey(d => d.MatcherCode)
                 .HasConstraintName("FK__Volunteer__match__6477ECF3");
@@ -178,6 +181,47 @@ public partial class DbManager : DbContext
             entity.HasOne(d => d.VolunteerCodeNavigation).WithMany(p => p.VolunteeringVolunteerCodeNavigations)
                 .HasForeignKey(d => d.VolunteerCode)
                 .HasConstraintName("FK__Volunteer__Volun__628FA481");
+        });
+
+        modelBuilder.Entity<VolunteeringTask>(entity =>
+        {
+            entity.HasKey(e => e.TaskCode);
+
+            entity.Property(e => e.Title).HasMaxLength(200);
+            entity.Property(e => e.Description).HasMaxLength(2000);
+            entity.Property(e => e.FromLocation).HasMaxLength(200);
+            entity.Property(e => e.ToLocation).HasMaxLength(200);
+            entity.Property(e => e.CreatedBy).HasMaxLength(100);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.Status)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .HasDefaultValue(VolunteeringTaskStatus.Open);
+
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_VolunteeringTasks_Status",
+                "[Status] IN ('Open', 'Assigned', 'Done', 'Cancelled')"));
+
+            // The board of one activity type: open and assigned tasks in time order.
+            entity.HasIndex(e => new { e.SubProjectCode, e.Status, e.ScheduledAt })
+                .HasDatabaseName("IX_VolunteeringTasks_SubProjectCode_Status_ScheduledAt");
+            // The pending work of one volunteer.
+            entity.HasIndex(e => new { e.AssignedVolunteerCode, e.Status, e.ScheduledAt })
+                .HasDatabaseName("IX_VolunteeringTasks_AssignedVolunteerCode_Status_ScheduledAt");
+
+            // No cascades: a task is never removed by deleting something it points to.
+            entity.HasOne(d => d.SubProjectCodeNavigation).WithMany()
+                .HasForeignKey(d => d.SubProjectCode)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.PoorManCodeNavigation).WithMany()
+                .HasForeignKey(d => d.PoorManCode)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.AssignedVolunteerCodeNavigation).WithMany()
+                .HasForeignKey(d => d.AssignedVolunteerCode)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.VolunteeringCodeNavigation).WithMany()
+                .HasForeignKey(d => d.VolunteeringCode)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         OnModelCreatingPartial(modelBuilder);
