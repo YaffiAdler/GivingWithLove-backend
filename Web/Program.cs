@@ -1,5 +1,6 @@
 using Bl;
 using Dal;
+using Microsoft.AspNetCore.HttpOverrides;
 using Web.Errors;
 using Web.Swagger;
 
@@ -9,6 +10,9 @@ namespace Web
     {
         private const string FrontendCorsPolicy = "Frontend";
         private const string AllowedOriginsSection = "Cors:AllowedOrigins";
+        private const string DatabaseCheckName = "database";
+        private const string MigrateOnStartupKey = "Database:MigrateOnStartup";
+        private const string HttpsRedirectKey = "Https:Redirect";
 
         public static void Main(string[] args)
         {
@@ -19,6 +23,15 @@ namespace Web
             builder.Services.AddBusinessLogic();
 
             builder.Services.AddControllers();
+            builder.Services.AddHealthChecks().AddCheck<Dal.Health.DatabaseHealthCheck>(DatabaseCheckName);
+            // Behind a reverse proxy the proxy terminates TLS; these headers give the API the real scheme and client address.
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                // The proxy runs in the container network, whose addresses are not known in advance.
+                options.KnownNetworks.Clear();
+                options.KnownProxies.Clear();
+            });
             builder.Services.AddProblemDetails();
             builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
             // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -34,6 +47,13 @@ namespace Web
             AddFrontendCors(builder);
 
             var app = builder.Build();
+
+            if (builder.Configuration.GetValue<bool>(MigrateOnStartupKey))
+            {
+                app.Services.ApplyMigrationsAsync().GetAwaiter().GetResult();
+            }
+
+            app.UseForwardedHeaders();
             app.UseExceptionHandler();
             app.UseCors(FrontendCorsPolicy);
             if (app.Environment.IsDevelopment())
@@ -41,9 +61,14 @@ namespace Web
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
-            app.UseHttpsRedirection();
+            // The reverse proxy in front of the container redirects HTTP to HTTPS, so the container turns this off.
+            if (builder.Configuration.GetValue(HttpsRedirectKey, true))
+            {
+                app.UseHttpsRedirection();
+            }
             app.UseAuthorization();
             app.MapControllers();
+            app.MapHealthChecks("/health");
             app.Run();
         }
 

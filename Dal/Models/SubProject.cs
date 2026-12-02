@@ -15,6 +15,8 @@ public partial class SubProject
 
     public double? EstimatedCost { get; set; }
 
+    public bool IsActive { get; set; } = true;
+
     public virtual Project ProjectCodeNavigation { get; set; } = null!;
 
     public virtual ICollection<Volunteering> Volunteerings { get; set; } = new List<Volunteering>();

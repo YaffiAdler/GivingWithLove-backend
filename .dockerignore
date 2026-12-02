@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/.vs/
+.git/
+.gitignore
+*.mdf
+*.ldf
+*.bak
+.env
+docs/
+**/*.user

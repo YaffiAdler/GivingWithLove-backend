@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Manual run: also creates the InitialCreate migration (see the "migration" job).
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release --logger "trx;LogFileName=test-results.trx"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: "**/test-results.trx"
+
+  # Builds the migration on a clean machine and proves that it creates the whole schema on a real SQL Server.
+  migration:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "Gwl_Ci_Passw0rd!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Gwl_Ci_Passw0rd!' -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GWL_CONNECTION: "Server=localhost,1433;Database=GivingWithLove;User Id=sa;Password=Gwl_Ci_Passw0rd!;TrustServerCertificate=True"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - run: dotnet tool restore
+
+      - name: Create the migration when the repository has none yet
+        run: |
+          if [ ! -d Dal/Migrations ]; then
+            dotnet ef migrations add InitialCreate --project Dal --startup-project Web --output-dir Migrations
+          fi
+
+      - name: Apply all migrations to an empty SQL Server
+        run: dotnet ef database update --project Dal --startup-project Web
+
+      - name: Generate the idempotent SQL script (for servers that are updated by hand)
+        run: dotnet ef migrations script --idempotent --project Dal --startup-project Web --output schema.sql
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migration
+          path: |
+            Dal/Migrations/
+            schema.sql

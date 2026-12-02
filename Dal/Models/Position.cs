@@ -9,5 +9,7 @@ public partial class Position
 
     public string PositionName { get; set; } = null!;
 
+    public bool IsActive { get; set; } = true;
+
     public virtual ICollection<Volunteer> Volunteers { get; set; } = new List<Volunteer>();
 }
