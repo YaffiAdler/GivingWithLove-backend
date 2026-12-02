@@ -1,0 +1,44 @@
+# Local and server deployment: the API and its SQL Server. The reverse proxy (TLS) is added when the server is known.
+# Usage: copy .env.example to .env, fill in the values, then run "docker compose up -d --build".
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Set SA_PASSWORD in .env}
+      MSSQL_PID: Express
+      # Hebrew collation for the databases created by the server (the application database is created by the migrations).
+      MSSQL_COLLATION: Hebrew_CI_AS
+    volumes:
+      - gwl-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Not published to the host: only the API reaches the database.
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=db;Database=GivingWithLove;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
+      Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:?Set FRONTEND_ORIGIN in .env}
+      # Creates the database and applies the migrations at start. Turn it off after the first run if preferred.
+      Database__MigrateOnStartup: ${MIGRATE_ON_STARTUP:-true}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  gwl-data:
