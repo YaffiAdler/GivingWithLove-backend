@@ -140,3 +140,10 @@ src/app/
 ## Verification             (commands and their results)
 ## Proposed git commands    (bash block)
 ```
+
+### Keep reports short (saves tokens)
+
+- Write the full report to `agent-plan/reports/<TASK>-report.md` (or the repo's `docs/`), in the format above.
+- The message you send to the project manager is at most 10 lines: status, what needs the owner's decision, the path to the report file, and the proposed git commands. Do not paste the full report into the message.
+- When quoting errors or logs, give the first error line and the file/line only. Never paste full build, test or `dotnet run` output.
+- Do not repeat information that is already in the task file or in this rules file.
