@@ -126,6 +126,7 @@ public partial class DbManager : DbContext
 
         modelBuilder.Entity<VolunteerDomain>(entity =>
         {
+            // The project codes of each volunteer on a list page, and PUT /api/Volunteer/domains; unique blocks duplicate pairs.
             entity.HasIndex(v => new { v.VolunteerCode, v.ProjectCode })
          .IsUnique();
             entity.HasKey(e => e.VolunteerDomainsCode).HasName("PK__Voluntee__580D6AD82A08ACE1");
@@ -149,14 +150,20 @@ public partial class DbManager : DbContext
 
             entity.Property(e => e.MatcherCode).HasColumnName("matcherCode");
 
-            // Indexes for the paged list, its filters and the statistics (see docs/sql/indexes.sql for the reasons).
+            // Indexes for the paged list, its filters and the statistics: equality on the first column, date order on the second.
+            // The clustered key VolunteeringCode is part of every nonclustered index, so it completes the stable sort for free.
+            // Default list order (date DESC, code DESC), the from/to filter and grouping by day / month / year.
             entity.HasIndex(e => e.DateOfVolunteering).IsDescending().HasDatabaseName("IX_Volunteerings_DateOfVolunteering");
+            // List filtered by volunteer in date order; grouping by volunteer (the ranking).
             entity.HasIndex(e => new { e.VolunteerCode, e.DateOfVolunteering }).IsDescending(false, true)
                 .HasDatabaseName("IX_Volunteerings_VolunteerCode_DateOfVolunteering");
+            // List filtered by project in date order; grouping by project.
             entity.HasIndex(e => new { e.ProjectCode, e.DateOfVolunteering }).IsDescending(false, true)
                 .HasDatabaseName("IX_Volunteerings_ProjectCode_DateOfVolunteering");
+            // Grouping by matcher (the volunteer who arranged the match).
             entity.HasIndex(e => new { e.MatcherCode, e.DateOfVolunteering }).IsDescending(false, true)
                 .HasDatabaseName("IX_Volunteerings_MatcherCode");
+            // Grouping by sub-project.
             entity.HasIndex(e => new { e.SubProjectCode, e.DateOfVolunteering }).IsDescending(false, true)
                 .HasDatabaseName("IX_Volunteerings_SubProjectCode");
 
