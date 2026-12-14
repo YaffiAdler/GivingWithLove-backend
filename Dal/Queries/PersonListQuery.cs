@@ -7,5 +7,6 @@ namespace Dal.Queries
         string? NameContains,
         PersonSort Sort,
         SortDirection Direction,
-        PageRequest Page);
+        PageRequest Page,
+        bool ActiveOnly = false);
 }

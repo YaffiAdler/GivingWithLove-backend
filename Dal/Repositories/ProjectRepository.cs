@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dal.Repositories
 {
-    public class ProjectRepository : IProjectRepository
+    public class ProjectRepository : IProjectRepository, IActivatableRepository
     {
         private readonly DbManager db;
 
@@ -14,9 +14,12 @@ namespace Dal.Repositories
             this.db = db;
         }
 
-        public async Task<List<Project>> GetAllAsync(CancellationToken ct)
+        public async Task<List<Project>> GetAllAsync(bool activeOnly, CancellationToken ct)
         {
-            return await db.Projects.AsNoTracking().ToListAsync(ct);
+            IQueryable<Project> projects = db.Projects.AsNoTracking();
+            if (activeOnly)
+                projects = projects.Where(project => project.IsActive);
+            return await projects.ToListAsync(ct);
         }
 
         // One SQL query: the departments with their child projects and the sub-projects of each child, joined in SQL.
@@ -55,6 +58,8 @@ namespace Dal.Repositories
 
         public async Task<Project> CreateAsync(Project item, CancellationToken ct)
         {
+            await ActiveReferences.ProjectAsync(db, item.DomainCode, null, ct);
+            await ActiveReferences.VolunteerAsync(db, item.ProjectManagerCode, null, ct);
             db.Projects.Add(item);
             await db.SaveChangesAsync(ct);
             return item;
@@ -66,18 +71,48 @@ namespace Dal.Repositories
             if (existing == null)
                 return false;
 
+            await ActiveReferences.ProjectAsync(db, item.DomainCode, existing.DomainCode, ct);
+            await ActiveReferences.VolunteerAsync(db, item.ProjectManagerCode, existing.ProjectManagerCode, ct);
+            bool isActive = existing.IsActive;
             db.Entry(existing).CurrentValues.SetValues(item);
+            existing.IsActive = isActive; // an update never changes the active state
             await db.SaveChangesAsync(ct);
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+                // Removed only when it has no sub-project, no volunteering and no child project; otherwise it stays for the history
+        // and is deactivated. Volunteer domains are only assignments of volunteers to the project, so they go with it.
+        public async Task<DeleteOutcome> DeleteAsync(int id, CancellationToken ct)
+        {
+            Project? existing = await db.Projects.FirstOrDefaultAsync(project => project.ProjectCode == id, ct);
+            if (existing == null)
+                return DeleteOutcome.NotFound;
+
+            // A department that marks itself by pointing DomainCode to its own code is not its own child.
+            bool hasHistory = await db.SubProjects.AnyAsync(subProject => subProject.ProjectCode == id, ct)
+                || await db.Volunteerings.AnyAsync(volunteering => volunteering.ProjectCode == id, ct)
+                || await db.Projects.AnyAsync(project => project.DomainCode == id && project.ProjectCode != id, ct);
+            if (hasHistory)
+            {
+                existing.IsActive = false;
+                await db.SaveChangesAsync(ct);
+                return DeleteOutcome.Deactivated;
+            }
+
+            List<VolunteerDomain> domains = await db.VolunteerDomains.Where(domain => domain.ProjectCode == id).ToListAsync(ct);
+            db.VolunteerDomains.RemoveRange(domains);
+            db.Projects.Remove(existing);
+            await db.SaveChangesAsync(ct);
+            return DeleteOutcome.Deleted;
+        }
+
+        public async Task<bool> SetActiveAsync(int id, bool isActive, CancellationToken ct)
         {
             Project? existing = await db.Projects.FirstOrDefaultAsync(project => project.ProjectCode == id, ct);
             if (existing == null)
                 return false;
 
-            db.Projects.Remove(existing);
+            existing.IsActive = isActive;
             await db.SaveChangesAsync(ct);
             return true;
         }

@@ -60,10 +60,22 @@ namespace Web.Controllers
 
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(DeleteResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Delete(int id, CancellationToken ct)
         {
-            await volunteerService.DeleteAsync(id, ct);
+            DeleteResult result = await volunteerService.DeleteAsync(id, ct);
+            return this.DeleteResponse(result);
+        }
+
+        // Brings back an item that a delete only deactivated.
+        [HttpPost("{id}/activate")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Activate(int id, CancellationToken ct)
+        {
+            await volunteerService.ActivateAsync(id, ct);
             return NoContent();
         }
 

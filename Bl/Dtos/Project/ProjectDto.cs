@@ -5,5 +5,6 @@ namespace Bl.Dtos.Project
         int ProjectCode,
         string ProjectName,
         int? ProjectManagerCode,
-        int? DomainCode);
+        int? DomainCode,
+        bool IsActive);
 }

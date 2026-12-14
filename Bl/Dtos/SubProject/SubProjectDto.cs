@@ -5,5 +5,6 @@ namespace Bl.Dtos.SubProject
         int ProjectCode,
         string SubProjectName,
         double? EstimatedTime,
-        double? EstimatedCost);
+        double? EstimatedCost,
+        bool IsActive);
 }

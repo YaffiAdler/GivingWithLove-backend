@@ -1,5 +1,6 @@
 ﻿using Bl.Abstractions;
 using Bl.Dtos.Project;
+using Bl.Dtos.Common;
 using Bl.Exceptions;
 using Bl.Mapping;
 using Dal.Abstractions;
@@ -19,9 +20,9 @@ namespace Bl.Services
             this.repository = repository;
         }
 
-        public async Task<List<ProjectDto>> GetAllAsync(CancellationToken ct)
+        public async Task<List<ProjectDto>> GetAllAsync(bool activeOnly, CancellationToken ct)
         {
-            List<Project> projects = await repository.GetAllAsync(ct);
+            List<Project> projects = await repository.GetAllAsync(activeOnly, ct);
             return projects.Select(ProjectMapper.ToDto).ToList();
         }
 
@@ -49,9 +50,14 @@ namespace Bl.Services
                 throw new NotFoundException(EntityName, item.ProjectCode);
         }
 
-        public async Task DeleteAsync(int id, CancellationToken ct)
+                public async Task<DeleteResult> DeleteAsync(int id, CancellationToken ct)
         {
-            if (!await repository.DeleteAsync(id, ct))
+            return DeleteResultMapper.ToResult(await repository.DeleteAsync(id, ct), EntityName, id);
+        }
+
+        public async Task ActivateAsync(int id, CancellationToken ct)
+        {
+            if (!await repository.SetActiveAsync(id, true, ct))
                 throw new NotFoundException(EntityName, id);
         }
     }

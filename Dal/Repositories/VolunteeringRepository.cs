@@ -35,6 +35,7 @@ namespace Dal.Repositories
 
         public async Task<Volunteering> CreateAsync(Volunteering item, CancellationToken ct)
         {
+            await EnsureReferencesActiveAsync(item, null, ct);
             db.Volunteerings.Add(item);
             await db.SaveChangesAsync(ct);
             return item;
@@ -46,20 +47,30 @@ namespace Dal.Repositories
             if (existing == null)
                 return false;
 
+            await EnsureReferencesActiveAsync(item, existing, ct);
             db.Entry(existing).CurrentValues.SetValues(item);
             await db.SaveChangesAsync(ct);
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+        public async Task<DeleteOutcome> DeleteAsync(int id, CancellationToken ct)
         {
             Volunteering? existing = await db.Volunteerings.FirstOrDefaultAsync(volunteering => volunteering.VolunteeringCode == id, ct);
             if (existing == null)
-                return false;
+                return DeleteOutcome.NotFound;
 
             db.Volunteerings.Remove(existing);
             await db.SaveChangesAsync(ct);
-            return true;
+            return DeleteOutcome.Deleted;
+        }
+
+        // The project, sub-project, volunteer and matcher of a new or changed volunteering must be active.
+        private async Task EnsureReferencesActiveAsync(Volunteering item, Volunteering? existing, CancellationToken ct)
+        {
+            await ActiveReferences.ProjectAsync(db, item.ProjectCode, existing?.ProjectCode, ct);
+            await ActiveReferences.SubProjectAsync(db, item.SubProjectCode, existing?.SubProjectCode, ct);
+            await ActiveReferences.VolunteerAsync(db, item.VolunteerCode, existing?.VolunteerCode, ct);
+            await ActiveReferences.VolunteerAsync(db, item.MatcherCode, existing?.MatcherCode, ct);
         }
 
         private static IQueryable<Volunteering> Filter(IQueryable<Volunteering> volunteerings, VolunteeringFilter filter)

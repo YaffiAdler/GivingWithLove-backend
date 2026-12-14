@@ -19,5 +19,6 @@ namespace Dal.Queries
         int? ZipCode,
         string? HousePhone,
         string? CellPhone,
-        string? Shver);
+        string? Shver,
+        bool IsActive);
 }

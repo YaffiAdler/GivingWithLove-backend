@@ -1,3 +1,5 @@
+using Bl.Dtos.Common;
+
 namespace Bl.Abstractions
 {
     // Single-item operations shared by every entity service; lists differ per entity, so each service declares its own.
@@ -10,7 +12,8 @@ namespace Bl.Abstractions
         // Throws NotFoundException when the item does not exist.
         Task UpdateAsync(TUpdateDto item, CancellationToken ct);
 
+        // Removes the item, or only deactivates it when other data refers to it (the result says which).
         // Throws NotFoundException when the item does not exist.
-        Task DeleteAsync(int id, CancellationToken ct);
+        Task<DeleteResult> DeleteAsync(int id, CancellationToken ct);
     }
 }

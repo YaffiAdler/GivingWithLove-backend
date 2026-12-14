@@ -1,4 +1,5 @@
 ﻿using Bl.Abstractions;
+using Bl.Dtos.Common;
 using Bl.Dtos.SubProject;
 using Microsoft.AspNetCore.Mvc;
 using Web.Errors;
@@ -18,9 +19,9 @@ namespace Web.Controllers
 
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        public async Task<ActionResult<List<SubProjectDto>>> GetAll(CancellationToken ct)
+        public async Task<ActionResult<List<SubProjectDto>>> GetAll([FromQuery] bool activeOnly, CancellationToken ct)
         {
-            return await subProjectService.GetAllAsync(ct);
+            return await subProjectService.GetAllAsync(activeOnly, ct);
         }
 
         [HttpGet("{id}")]
@@ -56,10 +57,22 @@ namespace Web.Controllers
 
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(DeleteResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Delete(int id, CancellationToken ct)
         {
-            await subProjectService.DeleteAsync(id, ct);
+            DeleteResult result = await subProjectService.DeleteAsync(id, ct);
+            return this.DeleteResponse(result);
+        }
+
+        // Brings back an item that a delete only deactivated.
+        [HttpPost("{id}/activate")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Activate(int id, CancellationToken ct)
+        {
+            await subProjectService.ActivateAsync(id, ct);
             return NoContent();
         }
     }

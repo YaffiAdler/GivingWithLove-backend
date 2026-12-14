@@ -56,15 +56,15 @@ namespace Dal.Repositories
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+        public async Task<DeleteOutcome> DeleteAsync(int id, CancellationToken ct)
         {
             Eichud? existing = await db.Eichuds.FirstOrDefaultAsync(eichud => eichud.EichudCode == id, ct);
             if (existing == null)
-                return false;
+                return DeleteOutcome.NotFound;
 
             db.Eichuds.Remove(existing);
             await db.SaveChangesAsync(ct);
-            return true;
+            return DeleteOutcome.Deleted;
         }
 
         // Every order ends with the key so that rows with equal names keep a stable position across pages.

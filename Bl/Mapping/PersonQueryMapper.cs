@@ -25,7 +25,8 @@ namespace Bl.Mapping
                 nameContains,
                 ToSort(query.Sort),
                 PagingMapper.ToDirection(query.Direction, DefaultDirection),
-                PagingMapper.ToPageRequest(query));
+                PagingMapper.ToPageRequest(query),
+                query.ActiveOnly);
         }
 
         private static PersonSort ToSort(string? sort)

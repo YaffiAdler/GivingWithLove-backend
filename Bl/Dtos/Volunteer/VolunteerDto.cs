@@ -19,5 +19,6 @@ namespace Bl.Dtos.Volunteer
         int? ZipCode,
         string? HousePhone,
         string? CellPhone,
-        string? Shver);
+        string? Shver,
+        bool IsActive);
 }

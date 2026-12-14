@@ -7,7 +7,7 @@ namespace Bl.Mapping
     {
         public static PositionDto ToDto(Position position)
         {
-            return new PositionDto(position.PositionCode, position.PositionName);
+            return new PositionDto(position.PositionCode, position.PositionName, position.IsActive);
         }
 
         public static Position ToEntity(CreatePositionDto position)

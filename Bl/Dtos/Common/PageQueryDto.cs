@@ -9,5 +9,8 @@ namespace Bl.Dtos.Common
 
         [StringLength(MaxSearchLength)]
         public string? Search { get; init; }
+
+        // Only the Volunteer list uses it: true hides deactivated volunteers (for pickers); the default keeps the full history.
+        public bool ActiveOnly { get; init; }
     }
 }

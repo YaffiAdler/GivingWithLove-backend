@@ -46,9 +46,14 @@ namespace Bl.Services
                 throw new NotFoundException(EntityName, item.VolunteerCode);
         }
 
-        public async Task DeleteAsync(int id, CancellationToken ct)
+                public async Task<DeleteResult> DeleteAsync(int id, CancellationToken ct)
         {
-            if (!await repository.DeleteAsync(id, ct))
+            return DeleteResultMapper.ToResult(await repository.DeleteAsync(id, ct), EntityName, id);
+        }
+
+        public async Task ActivateAsync(int id, CancellationToken ct)
+        {
+            if (!await repository.SetActiveAsync(id, true, ct))
                 throw new NotFoundException(EntityName, id);
         }
 

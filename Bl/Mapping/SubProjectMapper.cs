@@ -12,7 +12,8 @@ namespace Bl.Mapping
                 subProject.ProjectCode,
                 subProject.SubProjectName,
                 subProject.EstimatedTime,
-                subProject.EstimatedCost);
+                subProject.EstimatedCost,
+                subProject.IsActive);
         }
 
         public static SubProject ToEntity(CreateSubProjectDto subProject)

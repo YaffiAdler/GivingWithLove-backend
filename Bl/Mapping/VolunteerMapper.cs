@@ -26,7 +26,8 @@ namespace Bl.Mapping
                 row.ZipCode,
                 row.HousePhone?.Trim(),
                 row.CellPhone?.Trim(),
-                row.Shver?.Trim());
+                row.Shver?.Trim(),
+                row.IsActive);
         }
 
         public static VolunteerDetailsDto ToDetailsDto(VolunteerRow row)
@@ -48,7 +49,8 @@ namespace Bl.Mapping
                 row.ZipCode,
                 row.HousePhone?.Trim(),
                 row.CellPhone?.Trim(),
-                row.Shver?.Trim());
+                row.Shver?.Trim(),
+                row.IsActive);
         }
 
         public static Volunteer ToEntity(CreateVolunteerDto volunteer)

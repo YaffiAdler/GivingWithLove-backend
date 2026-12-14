@@ -8,7 +8,7 @@ namespace Bl.Mapping
     {
         public static ProjectDto ToDto(Project project)
         {
-            return new ProjectDto(project.ProjectCode, project.ProjectName, project.ProjectManagerCode, project.DomainCode);
+            return new ProjectDto(project.ProjectCode, project.ProjectName, project.ProjectManagerCode, project.DomainCode, project.IsActive);
         }
 
         public static DepartmentNodeDto ToNode(DepartmentTreeRow department)

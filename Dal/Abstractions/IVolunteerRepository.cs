@@ -3,7 +3,7 @@ using Dal.Queries;
 
 namespace Dal.Abstractions
 {
-    public interface IVolunteerRepository : IWriteRepository<Volunteer>
+    public interface IVolunteerRepository : IWriteRepository<Volunteer>, IActivatableRepository
     {
         Task<PagedRows<VolunteerRow>> GetPageAsync(PersonListQuery query, CancellationToken ct);
 

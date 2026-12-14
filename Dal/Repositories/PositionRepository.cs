@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dal.Repositories
 {
-    public class PositionRepository : IPositionRepository
+    public class PositionRepository : IPositionRepository, IActivatableRepository
     {
         private readonly DbManager db;
 
@@ -13,9 +13,12 @@ namespace Dal.Repositories
             this.db = db;
         }
 
-        public async Task<List<Position>> GetAllAsync(CancellationToken ct)
+        public async Task<List<Position>> GetAllAsync(bool activeOnly, CancellationToken ct)
         {
-            return await db.Positions.AsNoTracking().ToListAsync(ct);
+            IQueryable<Position> positions = db.Positions.AsNoTracking();
+            if (activeOnly)
+                positions = positions.Where(position => position.IsActive);
+            return await positions.ToListAsync(ct);
         }
 
         public async Task<Position?> GetByIdAsync(int id, CancellationToken ct)
@@ -36,18 +39,39 @@ namespace Dal.Repositories
             if (existing == null)
                 return false;
 
+            bool isActive = existing.IsActive;
             db.Entry(existing).CurrentValues.SetValues(item);
+            existing.IsActive = isActive; // an update never changes the active state
             await db.SaveChangesAsync(ct);
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+                // Removed only when no volunteer holds the position; otherwise it stays for the history and is deactivated.
+        public async Task<DeleteOutcome> DeleteAsync(int id, CancellationToken ct)
+        {
+            Position? existing = await db.Positions.FirstOrDefaultAsync(position => position.PositionCode == id, ct);
+            if (existing == null)
+                return DeleteOutcome.NotFound;
+
+            if (await db.Volunteers.AnyAsync(volunteer => volunteer.PositionCode == id, ct))
+            {
+                existing.IsActive = false;
+                await db.SaveChangesAsync(ct);
+                return DeleteOutcome.Deactivated;
+            }
+
+            db.Positions.Remove(existing);
+            await db.SaveChangesAsync(ct);
+            return DeleteOutcome.Deleted;
+        }
+
+        public async Task<bool> SetActiveAsync(int id, bool isActive, CancellationToken ct)
         {
             Position? existing = await db.Positions.FirstOrDefaultAsync(position => position.PositionCode == id, ct);
             if (existing == null)
                 return false;
 
-            db.Positions.Remove(existing);
+            existing.IsActive = isActive;
             await db.SaveChangesAsync(ct);
             return true;
         }

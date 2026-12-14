@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dal.Repositories
 {
-    public class VolunteerRepository : IVolunteerRepository
+    public class VolunteerRepository : IVolunteerRepository, IActivatableRepository
     {
         private readonly DbManager db;
 
@@ -19,6 +19,8 @@ namespace Dal.Repositories
         {
             IQueryable<Volunteer> volunteers = db.Volunteers.AsNoTracking();
 
+            if (query.ActiveOnly)
+                volunteers = volunteers.Where(volunteer => volunteer.IsActive);
             if (query.Code is int code)
                 volunteers = volunteers.Where(volunteer => volunteer.VolunteerCode == code);
             if (query.NameContains is string name)
@@ -44,6 +46,9 @@ namespace Dal.Repositories
 
         public async Task<Volunteer> CreateAsync(Volunteer item, CancellationToken ct)
         {
+            await ActiveReferences.PositionAsync(db, item.PositionCode, null, ct);
+            foreach (VolunteerDomain domain in item.VolunteerDomains)
+                await ActiveReferences.ProjectAsync(db, domain.ProjectCode, null, ct);
             db.Volunteers.Add(item);
             await db.SaveChangesAsync(ct);
             return item;
@@ -56,18 +61,44 @@ namespace Dal.Repositories
             if (existing == null)
                 return false;
 
+            await ActiveReferences.PositionAsync(db, item.PositionCode, existing.PositionCode, ct);
             existing.PositionCode = item.PositionCode;
             await db.SaveChangesAsync(ct);
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+                // Removed only when the volunteer has no volunteering (as volunteer or matcher), manages no project and has no task;
+        // otherwise the volunteer stays for the history and is deactivated. Domains are only assignments, so they go with it.
+        public async Task<DeleteOutcome> DeleteAsync(int id, CancellationToken ct)
+        {
+            Volunteer? existing = await db.Volunteers.FirstOrDefaultAsync(volunteer => volunteer.VolunteerCode == id, ct);
+            if (existing == null)
+                return DeleteOutcome.NotFound;
+
+            bool hasHistory = await db.Volunteerings.AnyAsync(volunteering => volunteering.VolunteerCode == id || volunteering.MatcherCode == id, ct)
+                || await db.Projects.AnyAsync(project => project.ProjectManagerCode == id, ct)
+                || await db.VolunteeringTasks.AnyAsync(task => task.AssignedVolunteerCode == id, ct);
+            if (hasHistory)
+            {
+                existing.IsActive = false;
+                await db.SaveChangesAsync(ct);
+                return DeleteOutcome.Deactivated;
+            }
+
+            List<VolunteerDomain> domains = await db.VolunteerDomains.Where(domain => domain.VolunteerCode == id).ToListAsync(ct);
+            db.VolunteerDomains.RemoveRange(domains);
+            db.Volunteers.Remove(existing);
+            await db.SaveChangesAsync(ct);
+            return DeleteOutcome.Deleted;
+        }
+
+        public async Task<bool> SetActiveAsync(int id, bool isActive, CancellationToken ct)
         {
             Volunteer? existing = await db.Volunteers.FirstOrDefaultAsync(volunteer => volunteer.VolunteerCode == id, ct);
             if (existing == null)
                 return false;
 
-            db.Volunteers.Remove(existing);
+            existing.IsActive = isActive;
             await db.SaveChangesAsync(ct);
             return true;
         }
@@ -89,6 +120,11 @@ namespace Dal.Repositories
 
             IEnumerable<int> projectCodesToAdd = requestedProjectCodes.Except(existingProjectCodes);
             IEnumerable<VolunteerDomain> domainsToRemove = existingDomains.Where(domain => !requestedProjectCodes.Contains(domain.ProjectCode));
+
+            // Only the projects the volunteer is newly assigned to must be active; existing assignments stay as they are.
+            projectCodesToAdd = projectCodesToAdd.ToList();
+            foreach (int projectCode in projectCodesToAdd)
+                await ActiveReferences.ProjectAsync(db, projectCode, null, ct);
 
             foreach (int projectCode in projectCodesToAdd)
             {
@@ -144,7 +180,8 @@ namespace Dal.Repositories
                 volunteer.VolunteerCodeNavigation.ZipCode,
                 volunteer.VolunteerCodeNavigation.HousePhone,
                 volunteer.VolunteerCodeNavigation.CellPhone,
-                volunteer.VolunteerCodeNavigation.Shver));
+                volunteer.VolunteerCodeNavigation.Shver,
+                volunteer.IsActive));
         }
     }
 }

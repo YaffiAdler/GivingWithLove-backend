@@ -2,8 +2,8 @@
 
 namespace Bl.Abstractions
 {
-    public interface ISubProjectService : ICrudService<SubProjectDto, CreateSubProjectDto, UpdateSubProjectDto>
+    public interface ISubProjectService : ICrudService<SubProjectDto, CreateSubProjectDto, UpdateSubProjectDto>, IActivatableService
     {
-        Task<List<SubProjectDto>> GetAllAsync(CancellationToken ct);
+        Task<List<SubProjectDto>> GetAllAsync(bool activeOnly, CancellationToken ct);
     }
 }

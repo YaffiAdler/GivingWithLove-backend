@@ -44,10 +44,11 @@ namespace Bl.Services
                 throw new NotFoundException(EntityName, item.EichudCode);
         }
 
-        public async Task DeleteAsync(int id, CancellationToken ct)
+        // This entity is always removed for real; the database refuses (409) when other data still refers to it.
+        public async Task<DeleteResult> DeleteAsync(int id, CancellationToken ct)
         {
-            if (!await repository.DeleteAsync(id, ct))
-                throw new NotFoundException(EntityName, id);
+            DeleteResultMapper.ToResult(await repository.DeleteAsync(id, ct), EntityName, id);
+            return DeleteResult.Deleted;
         }
     }
 }

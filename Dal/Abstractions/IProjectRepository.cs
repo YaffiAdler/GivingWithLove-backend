@@ -3,9 +3,9 @@ using Dal.Queries;
 
 namespace Dal.Abstractions
 {
-    public interface IProjectRepository : IWriteRepository<Project>
+    public interface IProjectRepository : IWriteRepository<Project>, IActivatableRepository
     {
-        Task<List<Project>> GetAllAsync(CancellationToken ct);
+        Task<List<Project>> GetAllAsync(bool activeOnly, CancellationToken ct);
 
         Task<Project?> GetByIdAsync(int id, CancellationToken ct);
 
