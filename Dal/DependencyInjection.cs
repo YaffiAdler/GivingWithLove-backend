@@ -2,6 +2,7 @@ using Dal.Abstractions;
 using Dal.Models;
 using Dal.Queries;
 using Dal.Repositories;
+using Dal.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,7 @@ namespace Dal
             services.AddScoped<IVolunteeringRepository, VolunteeringRepository>();
             services.AddScoped<IVolunteerRepository, VolunteerRepository>();
             services.AddScoped<IStatsQueries, StatsQueries>();
+            services.AddScoped<DevDataSeeder>();
 
             return services;
         }

@@ -13,10 +13,13 @@ namespace Web
         private const string DatabaseCheckName = "database";
         private const string MigrateOnStartupKey = "Database:MigrateOnStartup";
         private const string HttpsRedirectKey = "Https:Redirect";
+        private const string SeedDevDataSwitch = "--seed-dev-data";
 
-        public static void Main(string[] args)
+        public static async Task<int> Main(string[] args)
         {
-            var builder = WebApplication.CreateBuilder(args);
+            bool seedDevData = args.Contains(SeedDevDataSwitch);
+            // The switch is a command, not a configuration value, so it is kept away from the configuration parser.
+            var builder = WebApplication.CreateBuilder(args.Where(arg => arg != SeedDevDataSwitch).ToArray());
 
             // Composition root: the only place in Web that knows about Dal.
             builder.Services.AddDataAccess(builder.Configuration);
@@ -48,9 +51,14 @@ namespace Web
 
             var app = builder.Build();
 
+            if (seedDevData)
+            {
+                return await SeedDevDataAsync(app);
+            }
+
             if (builder.Configuration.GetValue<bool>(MigrateOnStartupKey))
             {
-                app.Services.ApplyMigrationsAsync().GetAwaiter().GetResult();
+                await app.Services.ApplyMigrationsAsync();
             }
 
             app.UseForwardedHeaders();
@@ -69,7 +77,22 @@ namespace Web
             app.UseAuthorization();
             app.MapControllers();
             app.MapHealthChecks("/health");
-            app.Run();
+            await app.RunAsync();
+            return 0;
+        }
+
+        // Fills an empty database with fake data and exits without starting the web server.
+        private static async Task<int> SeedDevDataAsync(WebApplication app)
+        {
+            if (!app.Environment.IsDevelopment())
+            {
+                app.Logger.LogError("{Switch} is allowed only in the Development environment, not in '{Environment}'.",
+                    SeedDevDataSwitch, app.Environment.EnvironmentName);
+                return 1;
+            }
+
+            bool seeded = await app.Services.SeedDevDataAsync();
+            return seeded ? 0 : 1;
         }
 
         private static void AddFrontendCors(WebApplicationBuilder builder)
